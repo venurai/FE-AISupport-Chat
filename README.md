@@ -1,0 +1,388 @@
+# FE-AISupport-Chat
+An AI-powered support assistant built using Retrieval-Augmented Generation (RAG). The application uses Azure cloud services, OpenAI embeddings, Azure AI Search, and FastAPI to answer questions using a FieldEngineer Marketplace knowledge base.
+# FieldEngineer AI Support – RAG Backend
+
+The objective is to build a practical, cloud-based RAG application that retrieves relevant information from documents and generates context-grounded answers with source references.
+
+---
+
+## 1. Project Overview
+
+The FieldEngineer AI Support application allows users to ask questions about the FieldEngineer Marketplace.
+
+Instead of relying only on the LLM's pretrained knowledge, the application retrieves relevant information from an indexed knowledge base and supplies that information to the LLM when generating an answer.
+
+This approach helps provide answers grounded in the application's documents and reduces unsupported responses.
+
+### Key capabilities
+
+- Store source documents in Azure Blob Storage.
+- Extract text from PDF documents.
+- Split documents into overlapping text chunks.
+- Generate vector embeddings using OpenAI.
+- Store document chunks and embeddings in Azure AI Search.
+- Perform vector similarity search.
+- Generate context-grounded answers using the OpenAI Responses API.
+- Return source document and PDF page references.
+- Expose RAG functionality through REST APIs using FastAPI.
+
+---
+
+## 2. Architecture
+
+The backend consists of two main workflows.
+
+### A. Document Ingestion Pipeline
+
+1. Upload the original PDF document to Azure Blob Storage.
+2. Python downloads the document from Blob Storage.
+3. pypdf extracts text from each PDF page.
+4. tiktoken tokenizes the text.
+5. The chunking module creates overlapping text chunks.
+6. OpenAI generates embeddings for each chunk using `text-embedding-3-small`.
+7. Each chunk is enriched with metadata.
+8. The chunks, embeddings, and metadata are uploaded to Azure AI Search.
+
+### B. RAG Query Pipeline
+
+1. A user submits a question through the frontend.
+2. FastAPI receives the question through the `/api/chat` endpoint.
+3. The question is converted into an embedding using OpenAI.
+4. Azure AI Search performs vector similarity search.
+5. The most relevant document chunks are retrieved.
+6. The RAG service combines the user question, retrieved context, and system instructions.
+7. The OpenAI Responses API generates an answer using the supplied context.
+8. The backend returns the generated answer and source references to the frontend.
+
+---
+
+## 3. Technology Stack
+
+| Technology | Purpose |
+|---|---|
+| Python | Backend application and RAG implementation |
+| FastAPI | REST API framework |
+| Uvicorn | ASGI server |
+| OpenAI API | Embeddings and LLM-based answer generation |
+| text-embedding-3-small | Embedding model |
+| Azure Blob Storage | Original PDF document storage |
+| Azure AI Search | Vector indexing and retrieval |
+| pypdf | PDF text extraction |
+| tiktoken | Tokenization and chunking |
+| Pydantic | API request and response validation |
+| python-dotenv | Environment variable management |
+| Azure SDK for Python | Azure Storage and Search integration |
+
+### Cloud infrastructure
+
+- Azure Storage Account
+- Azure Blob Storage container
+- Azure AI Search service
+- Azure AI Search vector index
+
+---
+
+## 4. Project Structure
+
+```text
+FE-AISupport-Chat/
+│
+├── .env
+├── .gitignore
+├── requirements.txt
+├── README.md
+│
+├── create_search_index.py
+├── chunking.py
+├── embedding_service.py
+├── search_service.py
+├── ingest_document.py
+├── retrieval_service.py
+├── rag_service.py
+└── main.py
+```
+
+### File responsibilities
+
+| File | Responsibility |
+|---|---|
+| create_search_index.py | Creates the Azure AI Search index and its schema |
+| chunking.py | Splits extracted text into overlapping chunks and attaches metadata |
+| embedding_service.py | Generates vector embeddings using OpenAI |
+| search_service.py | Connects to Azure AI Search and uploads document chunks |
+| ingest_document.py | Orchestrates document download, extraction, chunking, embedding, and indexing |
+| retrieval_service.py | Converts user questions into embeddings and retrieves relevant chunks |
+| rag_service.py | Combines retrieved context with the question and generates grounded answers |
+| main.py | Exposes the RAG functionality through FastAPI REST endpoints |
+
+---
+
+## 5. Azure AI Search Index Schema
+
+The index is named:
+
+`fieldengineer-docs`
+
+The index stores the following fields:
+
+| Field | Type | Purpose |
+|---|---|---|
+| chunk_id | String | Unique identifier for each chunk |
+| document_id | String | Identifies the source document |
+| company_id | String | Identifies the company or data scope |
+| content | String | Extracted text content |
+| content_vector | Collection(Single) | Vector embedding with 1536 dimensions |
+| source_file | String | Original document filename |
+| page_number | Int32 | Original PDF page number |
+
+The vector field uses embeddings generated by OpenAI's `text-embedding-3-small` model.
+
+---
+
+## 6. Document Chunking Configuration
+
+The current chunking configuration is:
+
+- Chunk size: 500 tokens
+- Chunk overlap: 50 tokens
+- Tokenizer: cl100k_base
+
+Overlapping chunks help preserve contextual information across chunk boundaries.
+
+Each chunk receives a unique identifier and metadata, including document ID, company ID, source filename, and page number.
+
+---
+
+## 7. Environment Configuration
+
+Create a `.env` file in the project root.
+
+```env
+OPENAI_API_KEY=your_openai_api_key
+OPENAI_CHAT_MODEL=your_verified_chat_model
+
+AZURE_SEARCH_ENDPOINT=https://your-search-service.search.windows.net
+AZURE_SEARCH_ADMIN_KEY=your_search_admin_key
+AZURE_SEARCH_INDEX_NAME=fieldengineer-docs
+
+AZURE_STORAGE_CONNECTION_STRING=your_storage_connection_string
+AZURE_STORAGE_CONTAINER_NAME=rag-documents
+```
+
+Never commit `.env` or API keys to GitHub.
+
+The OpenAI chat model must be a model available to your OpenAI API account.
+
+---
+
+## 8. Installation and Setup
+
+### Prerequisites
+
+- Python 3.10 or later
+- An OpenAI API account and API key
+- Azure Storage Account
+- Azure Blob Storage container
+- Azure AI Search service
+
+### Create a virtual environment
+
+```powershell
+python -m venv .venv
+```
+
+Activate it:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+### Install dependencies
+
+```powershell
+pip install -r requirements.txt
+```
+
+### Configure environment variables
+
+Create the `.env` file and configure the OpenAI and Azure credentials.
+
+---
+
+## 9. Running Document Ingestion
+
+Upload the PDF knowledge-base document to the configured Azure Blob Storage container.
+
+Run:
+
+```powershell
+python ingest_document.py
+```
+
+The ingestion process:
+
+1. Downloads the PDF from Blob Storage.
+2. Extracts text page by page.
+3. Generates text chunks.
+4. Generates embeddings.
+5. Uploads the chunks and vectors to Azure AI Search.
+
+The current demo knowledge-base document is:
+
+`fieldengineer_public_website_knowledge_base.pdf`
+
+The index should contain the uploaded chunks before running retrieval or RAG queries.
+
+---
+
+## 10. Running Retrieval
+
+Run:
+
+```powershell
+python retrieval_service.py
+```
+
+The retrieval module generates an embedding for the test question and searches Azure AI Search.
+
+The current retrieval configuration returns the top three matching chunks.
+
+---
+
+## 11. Running the RAG Service
+
+Run:
+
+```powershell
+python rag_service.py
+```
+
+The RAG service retrieves relevant chunks and passes them to the OpenAI Responses API.
+
+The response includes:
+
+- User question
+- Generated answer
+- Source document filename
+- PDF page references
+- Retrieved chunk information
+
+---
+
+## 12. Running the FastAPI Backend
+
+Start the API server:
+
+```powershell
+uvicorn main:app --reload
+```
+
+The backend runs locally at:
+
+`http://127.0.0.1:8000`
+
+### Available API endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | / | Backend welcome message |
+| GET | /health | Health check |
+| POST | /api/chat | Generate a RAG-based answer |
+
+### Example request
+
+`POST /api/chat`
+
+```json
+{
+  "question": "How can an engineer find and apply for jobs?"
+}
+```
+
+### Example response
+
+```json
+{
+  "question": "How can an engineer find and apply for jobs?",
+  "answer": "An engineer can create a profile, add skills, browse available jobs, and apply for relevant opportunities.",
+  "sources": [
+    {
+      "source_file": "fieldengineer_public_website_knowledge_base.pdf",
+      "page_number": 1
+    }
+  ]
+}
+```
+
+The actual answer and source references depend on the retrieved document chunks.
+
+### Interactive API documentation
+
+Open:
+
+`http://127.0.0.1:8000/docs`
+
+FastAPI provides interactive Swagger documentation for testing the REST endpoints.
+
+---
+
+## 13. Current Security Considerations
+
+This implementation is a public-data portfolio MVP, not a production-ready multi-tenant system.
+
+Current considerations:
+
+- API keys and Azure credentials are stored in environment variables.
+- Secrets must never be exposed in frontend code or committed to source control.
+- The demo uses `company_id = public`.
+- The API currently does not implement user authentication or authorization.
+- The frontend CORS configuration is restricted to the local React development origin.
+- The backend uses a generic error response for unexpected API failures.
+
+### Planned production security improvements
+
+- Microsoft Entra ID authentication.
+- JWT validation in the backend.
+- Server-side tenant and document authorization.
+- Azure Key Vault for secret management.
+- Managed Identity for Azure service access.
+- Private networking where appropriate.
+- Structured logging and monitoring.
+- Rate limiting and request validation.
+
+---
+
+## 14. Future Enhancements
+
+- React JSX chat frontend.
+- Conversation memory and multi-turn conversations.
+- Hybrid search combining vector and keyword search.
+- Improved retrieval ranking and relevance evaluation.
+- Better source citations.
+- Document update and deletion workflows.
+- Multi-company document isolation.
+- Authentication and authorization.
+- Azure deployment.
+- CI/CD using GitHub Actions.
+- Application monitoring and performance evaluation.
+
+---
+
+## 15. Learning Objectives
+
+This project demonstrates practical experience with:
+
+- Generative AI and LLM API integration.
+- Retrieval-Augmented Generation architecture.
+- Embeddings and vector similarity search.
+- Document ingestion and preprocessing.
+- Azure cloud infrastructure.
+- Python backend development.
+- REST API development using FastAPI.
+- Secure application architecture considerations.
+
+---
+
+## Disclaimer
+
+This project uses a sample knowledge base derived from publicly available FieldEngineer Marketplace information. It is intended for learning and demonstration purposes. It does not represent an official FieldEngineer support system or authoritative company policy.
