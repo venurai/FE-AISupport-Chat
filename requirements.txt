@@ -1,0 +1,9 @@
+openai
+python-dotenv
+azure-storage-blob
+azure-search-documents
+azure-core
+pypdf
+tiktoken
+fastapi
+uvicorn
